@@ -1,5 +1,6 @@
 """Desktop input for Python programs."""
 
+import os
 import sys
 from types import ModuleType
 
@@ -11,7 +12,13 @@ def _backend() -> ModuleType:
         from . import _macos
 
         return _macos
-    raise NotImplementedError("oz-input requires macOS")
+    if sys.platform == "linux":
+        if not os.environ.get("SWAYSOCK"):
+            raise RuntimeError("Run inside a Sway session with SWAYSOCK set")
+        from . import _sway
+
+        return _sway
+    raise NotImplementedError("oz-input requires macOS or Linux with Sway")
 
 
 def click_at(x: int, y: int) -> None:

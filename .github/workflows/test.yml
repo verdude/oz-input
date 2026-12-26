@@ -20,3 +20,26 @@ jobs:
       - run: python -m twine check --strict dist/*
       - run: python -m pip install dist/*.whl
       - run: python -m unittest discover -s tests -v
+      - name: Exercise the installed wheel inside headless Sway
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y sway wtype
+          unset SWAYSOCK WAYLAND_DISPLAY WAYLAND_SOCKET DISPLAY
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          export WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_RENDERER=pixman
+          cat > "$XDG_RUNTIME_DIR/smoke.py" <<'PY'
+          import subprocess
+          from pathlib import Path
+          from oz_input import click_at, type_sequence
+
+          try:
+              click_at(0, 0)
+              type_sequence("Hello, café")
+              Path(__file__).with_suffix(".ok").touch()
+          finally:
+              subprocess.run(["swaymsg", "exit"], check=True)
+          PY
+          echo "exec python $XDG_RUNTIME_DIR/smoke.py" > "$XDG_RUNTIME_DIR/config"
+          timeout 30s sway -c "$XDG_RUNTIME_DIR/config"
+          test -f "$XDG_RUNTIME_DIR/smoke.ok"

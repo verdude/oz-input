@@ -4,13 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "oz-input"
-version = "0.2.0"
-description = "Click at desktop coordinates and type Unicode text on macOS"
+version = "0.3.0"
+description = "Click at desktop coordinates and type Unicode text on macOS and Sway"
 readme = "README.md"
 requires-python = ">=3.9"
-keywords = ["automation", "mouse", "keyboard", "macos"]
+keywords = ["automation", "mouse", "keyboard", "macos", "wayland", "sway"]
 classifiers = [
     "Operating System :: MacOS :: MacOS X",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3 :: Only",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Typing :: Typed",
