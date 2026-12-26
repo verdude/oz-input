@@ -3,7 +3,7 @@ import sys
 import unittest
 from unittest.mock import call, patch
 
-from oz_input import click_at
+from oz_input import click_at, type_sequence
 
 if sys.platform == "darwin":
     from oz_input import _macos
@@ -40,7 +40,38 @@ class MacTests(unittest.TestCase):
         self.access.return_value = False
         with self.assertRaisesRegex(PermissionError, "Accessibility"):
             click_at(100, 200)
+        with self.assertRaisesRegex(PermissionError, "Accessibility"):
+            type_sequence("hello")
         self.post.assert_not_called()
+
+    def test_native_keyboard_events(self):
+        cg = _macos._cg
+        cg.CGEventGetType.argtypes = [ct.c_void_p]
+        cg.CGEventGetType.restype = ct.c_uint32
+        cg.CGEventGetIntegerValueField.argtypes = [ct.c_void_p, ct.c_uint32]
+        cg.CGEventGetIntegerValueField.restype = ct.c_int64
+        cg.CGEventKeyboardGetUnicodeString.argtypes = [
+            ct.c_void_p, ct.c_ulong, ct.POINTER(ct.c_ulong), ct.POINTER(ct.c_uint16)
+        ]
+        cg.CGEventKeyboardGetUnicodeString.restype = None
+        events = []
+
+        def capture(tap, event):
+            code = cg.CGEventGetIntegerValueField(event, 9)  # kCGKeyboardEventKeycode
+            text = None
+            if code == 0:
+                buf = (ct.c_uint16 * 4)()
+                count = ct.c_ulong()
+                cg.CGEventKeyboardGetUnicodeString(event, len(buf), ct.byref(count), buf)
+                text = bytes(buf)[:count.value * 2].decode("utf-16-le")
+            events.append((tap, cg.CGEventGetType(event), code, text))
+
+        self.post.side_effect = capture
+        self.assertIsNone(type_sequence("Aé🦉\t\r\n"))
+        keys = [(0, "A"), (0, "é"), (0, "🦉"), (48, None), (36, None)]
+        self.assertEqual(events, [
+            (0, kind, code, text) for code, text in keys for kind in (10, 11)
+        ])
 
     def test_no_partial_click_on_allocation_failure(self):
         with patch.object(_macos._cf, "CFRelease") as release:

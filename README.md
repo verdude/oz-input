@@ -13,18 +13,30 @@ python -m pip install "oz-input @ git+https://github.com/verdude/oz-input.git"
 
 For a reproducible install, append `@<full commit hash>` to the URL.
 
-## Click once
+## Use it
 
 ```python
-from oz_input import click_at
+from oz_input import click_at, type_sequence
 
-click_at(400, 250)
+click_at(400, 250)  # Choose a point inside a text field.
+type_sequence("Hello, café 🦉")
 ```
 
 `click_at(x, y)` moves the pointer and sends a left-button press and release.
 Pass integers in global display points. The main display starts at its top
 left, with x increasing rightward and y downward. Secondary displays can have
 negative coordinates. Use a point inside the target display.
+
+`type_sequence(text)` sends Unicode text to the app with keyboard focus.
+It leaves the clipboard untouched. Tabs send Tab. LF, CR and CRLF each
+send a single Return, which can submit a form. An empty string does nothing.
+NUL and unpaired surrogates raise `ValueError` before typing starts.
+Apps that read physical key codes may ignore Unicode text.
+
+Both functions return `None`. When a click opens a window, wait for the
+target field to gain focus before typing.
+
+## macOS setup
 
 On macOS 10.15 or later, allow the app running Python (for example, Terminal
 or your IDE) under **System Settings → Privacy & Security → Accessibility**
@@ -43,4 +55,4 @@ python -m unittest discover -s tests -v
 ```
 
 The tests inspect real Core Graphics events on macOS and intercept posting.
-They do not move your pointer or require Accessibility permission.
+They do not move your pointer, type into apps or require Accessibility permission.

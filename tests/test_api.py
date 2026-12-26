@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from oz_input import click_at
+from oz_input import click_at, type_sequence
 
 
 class ApiTests(unittest.TestCase):
@@ -15,3 +15,25 @@ class ApiTests(unittest.TestCase):
     def test_unsupported_platform(self):
         with self.assertRaises(NotImplementedError):
             click_at(1, 2)
+        with self.assertRaises(NotImplementedError):
+            type_sequence("hello")
+
+    @patch("oz_input._backend")
+    def test_empty_sequence_is_a_no_op(self, backend):
+        self.assertIsNone(type_sequence(""))
+        backend.assert_not_called()
+
+    @patch("oz_input._backend")
+    def test_invalid_sequence_fails_before_typing(self, backend):
+        for bad in (None, b"bytes", ["a", "b"]):
+            with self.subTest(text=bad), self.assertRaises(TypeError):
+                type_sequence(bad)
+        for bad in ("ab\x00cd", "ab\ud800"):
+            with self.subTest(text=bad), self.assertRaises(ValueError):
+                type_sequence(bad)
+        backend.assert_not_called()
+
+    @patch("oz_input._backend")
+    def test_line_endings_are_normalized(self, backend):
+        type_sequence("a\rb\r\nc\n")
+        backend.return_value.type_sequence.assert_called_once_with("a\nb\nc\n")
