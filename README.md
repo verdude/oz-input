@@ -72,3 +72,34 @@ python -m unittest discover -s tests -v
 The unit tests inspect Core Graphics events on macOS and simulate Sway commands.
 They intercept input before it reaches your desktop. Linux CI also exercises
 both functions in a separate headless Sway session.
+
+## Guarding input with a window
+
+Use a local process ID that you trust. This API requires exactly one visible
+normal window for that process. The native ID and bounds are snapshots.
+The optional `window=` argument rechecks identity, geometry and focus just
+before each call. Pointer operations also reject known obstructions and
+out-of-window coordinates.
+
+```python
+from oz_input import window_for_pid, focus_window, move_to, click_at
+
+window = window_for_pid(pid)
+if not window.focused:
+    focus_window(window)  # Explicit request only. Wait and verify on a later observation.
+else:
+    x, y = window.bounds.x + 80, window.bounds.y + 120
+    move_to(x, y, window=window)
+    # After checking the target is still correct:
+    click_at(x, y, window=window)
+```
+
+Use `type_sequence(text, window=window)` to guard keyboard focus. On macOS
+the bounds include the window frame in Core Graphics points. Focus checks
+and activation use Accessibility. On Sway the bounds are the client surface
+in compositor logical coordinates and the ID is a container ID. Overlapping
+floating windows can block clicks even when behind the target.
+
+Input still goes through the shared desktop. There is no background delivery,
+atomic check-and-send, or guarantee against popups, layer surfaces, or a
+focus change mid-sequence. Verify the intended content before acting.

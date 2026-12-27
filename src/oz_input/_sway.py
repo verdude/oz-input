@@ -5,6 +5,8 @@ import os
 import subprocess
 from typing import Optional
 
+from ._window import Rect, Window, unique
+
 
 def _run(tool: str, *args: str, data: Optional[bytes] = None) -> bytes:
     try:
@@ -18,7 +20,41 @@ def _run(tool: str, *args: str, data: Optional[bytes] = None) -> bytes:
     return result.stdout
 
 
+def _views(node: dict, floating: bool = False):
+    if node.get("pid") and node.get("visible"):
+        yield node, floating
+    for child in node.get("nodes", []):
+        yield from _views(child, floating)
+    for child in node.get("floating_nodes", []):
+        yield from _views(child, True)
+
+
+def window_for_pid(pid: int) -> Window:
+    views = list(_views(json.loads(_run("swaymsg", "-r", "-t", "get_tree"))))
+    target = unique([node for node, _ in views if node["pid"] == pid])
+    outer, inner = target["rect"], target["window_rect"]
+    bounds = Rect(outer["x"] + inner["x"], outer["y"] + inner["y"],
+                  inner["width"], inner["height"])
+    # Tiled views cannot cover a focused floater. The tree doesn't expose
+    # reliable stacking order for overlapping floating views.
+    covers = tuple(Rect(**node["rect"]) for node, floating in views
+                   if floating and node is not target)
+    return Window(pid, target["id"], bounds, target["focused"], covers)
+
+
+def focus_window(window: Window) -> None:
+    _run("swaymsg", f"[con_id={window.id:d}] focus")
+
+
 def click_at(x: int, y: int) -> None:
+    _pointer(x, y, True)
+
+
+def move_to(x: int, y: int) -> None:
+    _pointer(x, y, False)
+
+
+def _pointer(x: int, y: int, click: bool) -> None:
     outputs = json.loads(_run("swaymsg", "-r", "-t", "get_outputs"))
     rects = [output["rect"] for output in outputs if output["active"]]
     if not any(
@@ -31,11 +67,10 @@ def click_at(x: int, y: int) -> None:
     # center to avoid zero-axis special cases and rounding at display edges.
     left = min(r["x"] for r in rects)
     top = min(r["y"] for r in rects)
-    _run(
-        "swaymsg",
-        f"seat - cursor set {x - left}.5 {y - top}.5; "
-        "seat - cursor press button1; seat - cursor release button1",
-    )
+    command = f"seat - cursor set {x - left}.5 {y - top}.5"
+    if click:
+        command += "; seat - cursor press button1; seat - cursor release button1"
+    _run("swaymsg", command)
 
 
 def type_sequence(text: str) -> None:
