@@ -31,9 +31,10 @@ jobs:
           cat > "$XDG_RUNTIME_DIR/smoke.py" <<'PY'
           import subprocess
           from pathlib import Path
-          from oz_input import click_at, type_sequence
+          from oz_input import Modifier, click_at, type_sequence
 
           try:
+              click_at(0, 0, modifiers=tuple(Modifier))
               click_at(0, 0)
               type_sequence("Hello, café")
               Path(__file__).with_suffix(".ok").touch()

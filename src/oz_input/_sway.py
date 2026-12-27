@@ -1,10 +1,14 @@
 """Input through Sway IPC and the Wayland virtual keyboard protocol."""
 
+import fcntl
 import json
 import os
 import subprocess
+import termios
+import time
 from typing import Optional
 
+from . import Modifier
 from ._window import Rect, Window, unique
 
 
@@ -67,15 +71,21 @@ def bring_window_to_front(pid: int) -> Window:
     return current
 
 
-def click_at(x: int, y: int) -> None:
-    _pointer(x, y, True)
+def click_at(x: int, y: int, modifiers: tuple[Modifier, ...] = ()) -> None:
+    if modifiers and not os.environ.get("WAYLAND_DISPLAY"):
+        raise RuntimeError("Clicking with modifiers requires WAYLAND_DISPLAY in the Sway session")
+    command = _cursor_set(x, y) + "; seat - cursor press button1; seat - cursor release button1"
+    if modifiers:
+        _modified_click(command, modifiers)
+    else:
+        _run("swaymsg", command)
 
 
 def move_to(x: int, y: int) -> None:
-    _pointer(x, y, False)
+    _run("swaymsg", _cursor_set(x, y))
 
 
-def _pointer(x: int, y: int, click: bool) -> None:
+def _cursor_set(x: int, y: int) -> str:
     outputs = json.loads(_run("swaymsg", "-r", "-t", "get_outputs"))
     rects = [output["rect"] for output in outputs if output["active"]]
     if not any(
@@ -88,10 +98,58 @@ def _pointer(x: int, y: int, click: bool) -> None:
     # center to avoid zero-axis special cases and rounding at display edges.
     left = min(r["x"] for r in rects)
     top = min(r["y"] for r in rects)
-    command = f"seat - cursor set {x - left}.5 {y - top}.5"
-    if click:
-        command += "; seat - cursor press button1; seat - cursor release button1"
-    _run("swaymsg", command)
+    return f"seat - cursor set {x - left}.5 {y - top}.5"
+
+
+def _modifiers_ready(keyboard: subprocess.Popen) -> bool:
+    # wtype processes '-' only after syncing every preceding -M with Wayland.
+    # It ignores NUL. Wait for it to consume that byte, then keep stdin open
+    # so it cannot reach the -m releases until swaymsg finishes the click.
+    assert keyboard.stdin is not None
+    try:
+        keyboard.stdin.write(b"\0")
+    except BrokenPipeError:
+        return False
+    deadline = time.monotonic() + 2
+    empty = bytes(4)  # FIONREAD returns the unread byte count as a C int.
+    while fcntl.ioctl(keyboard.stdin, termios.FIONREAD, empty) != empty:
+        if keyboard.poll() is not None:
+            return False
+        if time.monotonic() >= deadline:
+            raise RuntimeError("Timed out waiting for wtype to hold modifiers")
+        time.sleep(0.001)
+    return keyboard.poll() is None
+
+
+def _modified_click(command: str, modifiers: tuple[Modifier, ...]) -> None:
+    names = ["logo" if m is Modifier.META else m.value for m in modifiers]
+    press = [arg for name in names for arg in ("-M", name)]
+    release = [arg for name in reversed(names) for arg in ("-m", name)]
+    try:
+        keyboard = subprocess.Popen(
+            ["wtype", *press, "-", *release],
+            stdin=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
+        )
+    except FileNotFoundError as exc:
+        raise RuntimeError("Install wtype and ensure it is on PATH") from exc
+
+    with keyboard:
+        try:
+            ready = _modifiers_ready(keyboard)
+            if ready:
+                _run("swaymsg", command)
+        finally:
+            # Closing stdin releases the modifiers even on an interrupted click.
+            try:
+                _, stderr = keyboard.communicate(timeout=2)
+            except subprocess.TimeoutExpired as exc:
+                keyboard.kill()
+                raise RuntimeError("Timed out releasing wtype modifiers") from exc
+        if keyboard.returncode:
+            detail = stderr.decode("utf-8", "replace").strip()
+            raise RuntimeError(f"wtype failed (exit {keyboard.returncode}) {detail}".rstrip())
+        if not ready:
+            raise RuntimeError("wtype exited before the click")
 
 
 def type_sequence(text: str) -> None:

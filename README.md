@@ -36,6 +36,34 @@ Apps that read physical key codes may ignore Unicode text.
 Both functions return `None`. When a click opens a window, wait for the
 target field to gain focus before typing.
 
+### Click with modifiers
+
+Pass a tuple of `Modifier` members to hold one or more keys through the
+button press and release. Include the trailing comma for a single key.
+
+```python
+from oz_input import Modifier, click_at
+
+click_at(400, 250, modifiers=(Modifier.SHIFT,))
+click_at(400, 250, modifiers=(Modifier.CTRL, Modifier.ALT))
+```
+
+| Modifier | Sway | macOS |
+| --- | --- | --- |
+| `Modifier.SHIFT` | Shift | Shift |
+| `Modifier.CTRL` | Control | Control |
+| `Modifier.ALT` | Alt | Option |
+| `Modifier.META` | Super | Command |
+
+Omit `modifiers` or pass `()` for a plain click. Repeated keys count once.
+Strings and other invalid values raise `TypeError` before input is sent.
+The same `window=` guard works with modified clicks.
+
+On Sway, a compositor binding such as `floating_modifier` can intercept a
+modified click before it reaches the app. On macOS, the modifiers are flags
+on the mouse events, with no separate keystrokes. Control-click often opens
+a context menu.
+
 ### Bring a window to the front by PID
 
 Pass the PID of the process that owns the window. You can find it in
@@ -79,7 +107,7 @@ Core Graphics points, with (0, 0) at the top left of the main display.
 
 Run Python inside the Sway session so it inherits `SWAYSOCK` and
 `WAYLAND_DISPLAY`. The library uses `swaymsg` for window and pointer control
-and `wtype` for typing.
+and `wtype` for typing and holding click modifiers.
 Install the tools through your system package manager. For example, on Debian
 or Ubuntu run `sudo apt install sway wtype`. Use a UTF-8 locale for Unicode.
 
@@ -112,7 +140,8 @@ To check delivery on a running Sway desktop, use a Python interpreter with
 PyGObject and GTK 3 available. This optional test **switches workspaces,
 moves your pointer and types into a temporary window**. Leave the mouse and
 keyboard idle until it closes. The test checks focus across workspaces,
-pointer hover, one button activation, field focus and the exact Unicode text.
+pointer hover, a Shift+Control click followed by a plain click, field focus
+and the exact Unicode text.
 
 ```sh
 PYTHONPATH=src /usr/bin/python3 tests/sway_live.py -v

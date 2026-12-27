@@ -2,15 +2,25 @@
 
 import os
 import sys
+from enum import Enum
 from types import ModuleType
 from typing import Optional
 
 from ._window import Rect, Window
 
 __all__ = [
-    "Rect", "Window", "window_for_pid", "focus_window", "bring_window_to_front",
+    "Modifier", "Rect", "Window", "window_for_pid", "focus_window", "bring_window_to_front",
     "move_to", "click_at", "type_sequence",
 ]
+
+
+class Modifier(Enum):
+    """Click modifiers. ALT is Option on macOS and META is Command or Super."""
+
+    SHIFT = "shift"
+    ALT = "alt"
+    META = "meta"
+    CTRL = "ctrl"
 
 
 def _backend() -> ModuleType:
@@ -67,13 +77,17 @@ def move_to(x: int, y: int, *, window: Optional[Window] = None) -> None:
     _backend().move_to(x, y)
 
 
-def click_at(x: int, y: int, *, window: Optional[Window] = None) -> None:
-    """Move the pointer to (x, y) in desktop coordinates and left-click once."""
+def click_at(
+    x: int, y: int, modifiers: tuple[Modifier, ...] = (), *, window: Optional[Window] = None
+) -> None:
+    """Left-click at desktop coordinates (x, y) with the given modifiers held."""
     if type(x) is not int or type(y) is not int:
         raise TypeError("x and y must be integers")
+    if not isinstance(modifiers, tuple) or not all(isinstance(m, Modifier) for m in modifiers):
+        raise TypeError("modifiers must be a tuple of Modifier members")
     if window is not None:
         _refresh(window).check(x, y)
-    _backend().click_at(x, y)
+    _backend().click_at(x, y, tuple(dict.fromkeys(modifiers)))
 
 
 def type_sequence(text: str, *, window: Optional[Window] = None) -> None:

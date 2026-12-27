@@ -5,7 +5,9 @@ import subprocess
 import time
 import unittest
 
-from oz_input import bring_window_to_front, click_at, move_to, type_sequence, window_for_pid
+from oz_input import (
+    Modifier, bring_window_to_front, click_at, move_to, type_sequence, window_for_pid,
+)
 
 
 @unittest.skipUnless(__name__ == "__main__", "Run this live desktop test explicitly")
@@ -14,7 +16,8 @@ class LiveSwayTests(unittest.TestCase):
         import gi
 
         gi.require_version("Gtk", "3.0")
-        from gi.repository import GLib, Gtk
+        gi.require_version("Gdk", "3.0")
+        from gi.repository import Gdk, GLib, Gtk
 
         def wait_for(condition, message):
             deadline = time.monotonic() + 3
@@ -43,6 +46,14 @@ class LiveSwayTests(unittest.TestCase):
         box.pack_start(field, True, True, 0)
         clicks = []
         button.connect("clicked", clicks.append)
+        mask = Gdk.ModifierType.SHIFT_MASK | Gdk.ModifierType.CONTROL_MASK
+        states = []
+
+        def record_modifiers(widget, event):
+            if event.type in (Gdk.EventType.BUTTON_PRESS, Gdk.EventType.BUTTON_RELEASE):
+                states.append(event.state & mask)
+
+        button.connect("event", record_modifiers)
         app.show_all()
         button.grab_focus()
         wait_for(button.has_focus, "Test window did not get focus")
@@ -71,8 +82,12 @@ class LiveSwayTests(unittest.TestCase):
             "Pointer did not reach the button",
         )
         self.assertFalse(clicks)
+        click_at(*center(button), modifiers=(Modifier.SHIFT, Modifier.CTRL), window=target)
+        wait_for(lambda: clicks, "Modified click did not activate the button")
+        self.assertEqual(states, [mask, mask])
         click_at(*center(button), window=target)
-        wait_for(lambda: clicks, "Button was not clicked")
+        wait_for(lambda: len(clicks) == 2, "Button was not clicked")
+        self.assertEqual(states, [mask, mask, 0, 0])
         self.assertFalse(field.has_focus())
         click_at(*center(field), window=target)
         wait_for(field.has_focus, "Click did not focus the text field")
@@ -86,7 +101,7 @@ class LiveSwayTests(unittest.TestCase):
         type_sequence(text, window=refocused)
         wait_for(lambda: len(field.get_text()) >= len(text), "Typing did not finish")
         self.assertEqual(field.get_text(), text)
-        self.assertEqual(clicks, [button])
+        self.assertEqual(clicks, [button, button])
 
 
 if __name__ == "__main__":

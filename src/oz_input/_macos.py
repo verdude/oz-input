@@ -6,6 +6,7 @@ import time
 from contextlib import ExitStack
 from typing import Optional
 
+from . import Modifier
 from ._window import Rect, Window, unique
 
 _HID_TAP = 0
@@ -14,6 +15,12 @@ _LEFT_DOWN = 1
 _LEFT_UP = 2
 _MOUSE_MOVED = 5
 _KEY_CODES = {"\n": 36, "\t": 48}
+_MODIFIER_FLAGS = {
+    Modifier.SHIFT: 1 << 17,
+    Modifier.CTRL: 1 << 18,
+    Modifier.ALT: 1 << 19,   # Option
+    Modifier.META: 1 << 20,  # Command
+}
 
 
 class _Point(ct.Structure):
@@ -26,6 +33,8 @@ _cg.CGPreflightPostEventAccess.argtypes = []
 _cg.CGPreflightPostEventAccess.restype = ct.c_bool
 _cg.CGEventCreateMouseEvent.argtypes = [ct.c_void_p, ct.c_uint32, _Point, ct.c_uint32]
 _cg.CGEventCreateMouseEvent.restype = ct.c_void_p
+_cg.CGEventSetFlags.argtypes = [ct.c_void_p, ct.c_uint64]
+_cg.CGEventSetFlags.restype = None
 _cg.CGEventCreateKeyboardEvent.argtypes = [ct.c_void_p, ct.c_uint16, ct.c_bool]
 _cg.CGEventCreateKeyboardEvent.restype = ct.c_void_p
 _cg.CGEventKeyboardSetUnicodeString.argtypes = [
@@ -68,7 +77,7 @@ def move_to(x: int, y: int) -> None:
         _cg.CGEventPost(_HID_TAP, move)
 
 
-def click_at(x: int, y: int) -> None:
+def click_at(x: int, y: int, modifiers: tuple[Modifier, ...] = ()) -> None:
     _check_access()
     point = _Point(x, y)
 
@@ -80,6 +89,13 @@ def click_at(x: int, y: int) -> None:
         move = _owned(events, mouse(_MOUSE_MOVED))
         down = _owned(events, mouse(_LEFT_DOWN))
         up = _owned(events, mouse(_LEFT_UP))
+        if modifiers:
+            # Keep the modifiers local to these events, including the release.
+            flags = 0
+            for modifier in modifiers:
+                flags |= _MODIFIER_FLAGS[modifier]
+            for event in (move, down, up):
+                _cg.CGEventSetFlags(event, flags)
         _cg.CGEventPost(_HID_TAP, move)
         _press(down, up)
 

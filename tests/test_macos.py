@@ -3,7 +3,7 @@ import sys
 import unittest
 from unittest.mock import call, patch
 
-from oz_input import click_at, type_sequence
+from oz_input import Modifier, click_at, type_sequence
 
 if sys.platform == "darwin":
     from oz_input import _macos
@@ -35,6 +35,30 @@ class MacTests(unittest.TestCase):
         self.post.side_effect = capture
         self.assertIsNone(click_at(-42, 0))
         self.assertEqual(events, [(0, 5, -42, 0), (0, 1, -42, 0), (0, 2, -42, 0)])
+
+    def test_native_click_modifiers(self):
+        cg = _macos._cg
+        cg.CGEventGetFlags.argtypes = [ct.c_void_p]
+        cg.CGEventGetFlags.restype = ct.c_uint64
+        cg.CGEventGetType.argtypes = [ct.c_void_p]
+        cg.CGEventGetType.restype = ct.c_uint32
+        events = []
+
+        def capture(tap, event):
+            events.append((cg.CGEventGetType(event), cg.CGEventGetFlags(event) & 0x1E0000))
+
+        self.post.side_effect = capture
+        for modifiers, mask in [
+            ((Modifier.SHIFT,), 0x020000),
+            ((Modifier.CTRL,), 0x040000),
+            ((Modifier.ALT,), 0x080000),
+            ((Modifier.META,), 0x100000),
+            ((Modifier.META, Modifier.SHIFT), 0x120000),
+        ]:
+            with self.subTest(modifiers=modifiers):
+                events.clear()
+                click_at(20, 30, modifiers=modifiers)
+                self.assertEqual(events, [(5, mask), (1, mask), (2, mask)])
 
     def test_permission_denied(self):
         self.access.return_value = False
