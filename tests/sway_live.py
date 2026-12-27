@@ -46,14 +46,17 @@ class LiveSwayTests(unittest.TestCase):
         box.pack_start(field, True, True, 0)
         clicks = []
         button.connect("clicked", clicks.append)
-        mask = Gdk.ModifierType.SHIFT_MASK | Gdk.ModifierType.CONTROL_MASK
-        states = []
+        shift = Gdk.ModifierType.SHIFT_MASK
+        mask = shift | Gdk.ModifierType.CONTROL_MASK
+        events = []
 
-        def record_modifiers(widget, event):
+        def record_input(widget, event):
             if event.type in (Gdk.EventType.BUTTON_PRESS, Gdk.EventType.BUTTON_RELEASE):
-                states.append(event.state & mask)
+                events.append((event.type, event.state & mask))
+            elif event.type in (Gdk.EventType.KEY_PRESS, Gdk.EventType.KEY_RELEASE):
+                events.append((event.type, event.keyval))
 
-        button.connect("event", record_modifiers)
+        button.connect("event", record_input)
         app.show_all()
         button.grab_focus()
         wait_for(button.has_focus, "Test window did not get focus")
@@ -82,12 +85,31 @@ class LiveSwayTests(unittest.TestCase):
             "Pointer did not reach the button",
         )
         self.assertFalse(clicks)
+        # Applications may track Shift from key events independently of the
+        # modifier flags attached to the pointer events.
+        click_at(*center(button), modifiers=(Modifier.SHIFT,), window=target)
+        wait_for(lambda: len(events) >= 4, "Missing Shift key or mouse events")
+        self.assertEqual(events, [
+            (Gdk.EventType.KEY_PRESS, Gdk.KEY_Shift_L),
+            (Gdk.EventType.BUTTON_PRESS, shift),
+            (Gdk.EventType.BUTTON_RELEASE, shift),
+            (Gdk.EventType.KEY_RELEASE, Gdk.KEY_Shift_L),
+        ])
+        events.clear()
         click_at(*center(button), modifiers=(Modifier.SHIFT, Modifier.CTRL), window=target)
-        wait_for(lambda: clicks, "Modified click did not activate the button")
-        self.assertEqual(states, [mask, mask])
+        wait_for(lambda: len(events) >= 6, "Missing combined modifier events")
+        self.assertEqual(events, [
+            (Gdk.EventType.KEY_PRESS, Gdk.KEY_Shift_L),
+            (Gdk.EventType.KEY_PRESS, Gdk.KEY_Control_L),
+            (Gdk.EventType.BUTTON_PRESS, mask),
+            (Gdk.EventType.BUTTON_RELEASE, mask),
+            (Gdk.EventType.KEY_RELEASE, Gdk.KEY_Control_L),
+            (Gdk.EventType.KEY_RELEASE, Gdk.KEY_Shift_L),
+        ])
+        events.clear()
         click_at(*center(button), window=target)
-        wait_for(lambda: len(clicks) == 2, "Button was not clicked")
-        self.assertEqual(states, [mask, mask, 0, 0])
+        wait_for(lambda: len(clicks) == 3, "Button was not clicked")
+        self.assertEqual(events, [(Gdk.EventType.BUTTON_PRESS, 0), (Gdk.EventType.BUTTON_RELEASE, 0)])
         self.assertFalse(field.has_focus())
         click_at(*center(field), window=target)
         wait_for(field.has_focus, "Click did not focus the text field")
@@ -101,7 +123,7 @@ class LiveSwayTests(unittest.TestCase):
         type_sequence(text, window=refocused)
         wait_for(lambda: len(field.get_text()) >= len(text), "Typing did not finish")
         self.assertEqual(field.get_text(), text)
-        self.assertEqual(clicks, [button, button])
+        self.assertEqual(clicks, [button] * 3)
 
 
 if __name__ == "__main__":

@@ -59,10 +59,13 @@ Omit `modifiers` or pass `()` for a plain click. Repeated keys count once.
 Strings and other invalid values raise `TypeError` before input is sent.
 The same `window=` guard works with modified clicks.
 
-On Sway, a compositor binding such as `floating_modifier` can intercept a
-modified click before it reaches the app. On macOS, the modifiers are flags
-on the mouse events, with no separate keystrokes. Control-click often opens
-a context menu.
+On Sway, modified clicks send key presses and releases as well as mouse
+event flags. The keys stay down for an extra 50 ms before and after the
+click so apps that poll keyboard state can detect them. A Sway binding
+such as `floating_modifier` can intercept a click before it reaches the app.
+
+On macOS, the modifiers are flags on the mouse events, with no separate
+keystrokes. Control-click often opens a context menu.
 
 ### Bring a window to the front by PID
 
@@ -140,8 +143,8 @@ To check delivery on a running Sway desktop, use a Python interpreter with
 PyGObject and GTK 3 available. This optional test **switches workspaces,
 moves your pointer and types into a temporary window**. Leave the mouse and
 keyboard idle until it closes. The test checks focus across workspaces,
-pointer hover, a Shift+Control click followed by a plain click, field focus
-and the exact Unicode text.
+pointer hover, key and mouse event order for Shift and Shift+Control clicks,
+a subsequent plain click, field focus and the exact Unicode text.
 
 ```sh
 PYTHONPATH=src /usr/bin/python3 tests/sway_live.py -v

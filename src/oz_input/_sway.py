@@ -11,6 +11,14 @@ from typing import Optional
 from . import Modifier
 from ._window import Rect, Window, unique
 
+# wtype needs both an XKB keysym for key listeners and a modifier for mouse events.
+_MODIFIERS = {
+    Modifier.SHIFT: ("Shift_L", "shift"),
+    Modifier.CTRL: ("Control_L", "ctrl"),
+    Modifier.ALT: ("Alt_L", "alt"),
+    Modifier.META: ("Super_L", "logo"),
+}
+
 
 def _run(tool: str, *args: str, data: Optional[bytes] = None) -> bytes:
     try:
@@ -122,13 +130,18 @@ def _modifiers_ready(keyboard: subprocess.Popen) -> bool:
 
 
 def _modified_click(command: str, modifiers: tuple[Modifier, ...]) -> None:
-    names = ["logo" if m is Modifier.META else m.value for m in modifiers]
-    press = [arg for name in names for arg in ("-M", name)]
-    release = [arg for name in reversed(names) for arg in ("-m", name)]
+    keys = [_MODIFIERS[m] for m in modifiers]
+    args = ["wtype"]
+    for key, name in keys:
+        args.extend(("-P", key, "-M", name))
+    # Give applications that poll keyboard state time to observe the held
+    # keys before and after the click. Stdin still gates the actual release.
+    args.extend(("-s", "50", "-", "-s", "50"))
+    for key, name in reversed(keys):
+        args.extend(("-p", key, "-m", name))
     try:
         keyboard = subprocess.Popen(
-            ["wtype", *press, "-", *release],
-            stdin=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
+            args, stdin=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
         )
     except FileNotFoundError as exc:
         raise RuntimeError("Install wtype and ensure it is on PATH") from exc

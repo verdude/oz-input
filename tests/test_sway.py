@@ -55,8 +55,11 @@ class SwayTests(unittest.TestCase):
         self.assertIsNone(click_at(-800, -20, modifiers=keys))
         self.assertEqual(self.run.call_count, 2)
         self.popen.assert_called_once_with(
-            ["wtype", "-M", "shift", "-M", "alt", "-M", "logo", "-M", "ctrl", "-",
-             "-m", "ctrl", "-m", "logo", "-m", "alt", "-m", "shift"],
+            ["wtype", "-P", "Shift_L", "-M", "shift", "-P", "Alt_L", "-M", "alt",
+             "-P", "Super_L", "-M", "logo", "-P", "Control_L", "-M", "ctrl",
+             "-s", "50", "-", "-s", "50",
+             "-p", "Control_L", "-m", "ctrl", "-p", "Super_L", "-m", "logo",
+             "-p", "Alt_L", "-m", "alt", "-p", "Shift_L", "-m", "shift"],
             stdin=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
         )
         self.keyboard.stdin.write.assert_called_once_with(b"\0")
