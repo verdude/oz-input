@@ -54,6 +54,10 @@ Install the tools through your system package manager. For example, on Debian
 or Ubuntu run `sudo apt install sway wtype`. Use a UTF-8 locale for Unicode.
 
 Use the logical coordinates in the `rect` fields of `swaymsg -t get_outputs`.
+On scaled displays, screenshot pixels can differ from logical coordinates.
+When targeting a newly opened window, wait for the control to be ready.
+Sway can report keyboard focus before the window receives pointer events.
+
 Points outside active displays raise `ValueError`. A missing session, missing
 tool or failed command raises `RuntimeError`. Other Wayland compositors and
 standalone X11 sessions are outside the supported platforms.
@@ -72,6 +76,16 @@ python -m unittest discover -s tests -v
 The unit tests inspect Core Graphics events on macOS and simulate Sway commands.
 They intercept input before it reaches your desktop. Linux CI also exercises
 both functions in a separate headless Sway session.
+
+To check delivery on a running Sway desktop, use a Python interpreter with
+PyGObject and GTK 3 available. This optional test **moves your pointer and
+types into a temporary window**. Leave the mouse and keyboard idle until it
+closes. The test checks pointer hover, one button activation, field focus
+and the exact Unicode text.
+
+```sh
+PYTHONPATH=src /usr/bin/python3 tests/sway_live.py -v
+```
 
 ## Guarding input with a window
 
