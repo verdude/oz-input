@@ -53,9 +53,7 @@ def focus_window(window: Window) -> None:
 
 
 def bring_window_to_front(pid: int) -> Window:
-    """Focus a process's sole Sway window across workspaces and return a fresh snapshot."""
-    if sys.platform != "linux":
-        raise NotImplementedError("bring_window_to_front requires Linux with Sway")
+    """Raise a process's sole window and return a fresh, focused snapshot."""
     _check_pid(pid)
     return _backend().bring_window_to_front(pid)
 

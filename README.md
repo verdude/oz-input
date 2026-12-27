@@ -36,10 +36,10 @@ Apps that read physical key codes may ignore Unicode text.
 Both functions return `None`. When a click opens a window, wait for the
 target field to gain focus before typing.
 
-### Bring a window to the front on Linux with Sway
+### Bring a window to the front by PID
 
-Pass the PID of the process that owns the window. You can find it in the
-`pid` field of `swaymsg -t get_tree`.
+Pass the PID of the process that owns the window. You can find it in
+Activity Monitor on macOS or the `pid` field of `swaymsg -t get_tree` on Sway.
 
 ```python
 from oz_input import bring_window_to_front
@@ -47,16 +47,23 @@ from oz_input import bring_window_to_front
 window = bring_window_to_front(pid)
 ```
 
-`bring_window_to_front(pid)` searches all workspaces, including hidden tabs
-and the scratchpad. Sway focuses the matching container, switching to its
-workspace when needed and raising it if it floats. Other floating windows
-can still cover a tiled window.
+`bring_window_to_front(pid)` requires one matching window, including
+offscreen windows. It returns a fresh `Window` after verifying that the
+same window is visible and focused. Pass it as `window=` to guard subsequent
+input. Missing or ambiguous matches and unverified focus raise `RuntimeError`.
+Unsupported operating systems raise `NotImplementedError`.
 
-The function returns a fresh `Window` after verifying that the same container
-is visible and focused. You can pass it as `window=` to guard subsequent input.
-Zero or multiple matches raise `RuntimeError` before focus changes. Failure
-to verify focus also raises `RuntimeError`. On other operating systems,
-including macOS, this function raises `NotImplementedError`.
+On **macOS**, the function uses Accessibility to unhide the app, restore
+a minimized window and raise it. The app must expose a single window to
+Accessibility. The function waits up to two seconds for the window to appear
+and gain focus. For windows on other Spaces, enable “When switching to an
+application, switch to a Space with open windows for the application” under
+**System Settings → Desktop & Dock → Mission Control**.
+
+On **Linux with Sway**, the function searches all workspaces, including
+hidden tabs and the scratchpad. Sway focuses the matching container, switching
+to its workspace when needed and raising it if it floats. Other floating
+windows can still cover a tiled window.
 
 ## Platform setup
 
@@ -96,7 +103,8 @@ python -m pip install -e .
 python -m unittest discover -s tests -v
 ```
 
-The unit tests inspect Core Graphics events on macOS and simulate Sway commands.
+The unit tests inspect Core Graphics events on macOS and simulate window
+activation and Sway commands.
 They intercept input before it reaches your desktop. Linux CI also exercises
 clicks and typing in a separate headless Sway session.
 

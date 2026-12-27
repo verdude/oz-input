@@ -17,16 +17,9 @@ class ApiTests(unittest.TestCase):
             click_at(1, 2)
         with self.assertRaises(NotImplementedError):
             type_sequence("hello")
+        with self.assertRaises(NotImplementedError):
+            bring_window_to_front(42)
 
-    @patch("oz_input._backend")
-    def test_bring_window_to_front_requires_linux(self, backend):
-        for platform in ("darwin", "win32"):
-            with self.subTest(platform=platform), patch("sys.platform", platform):
-                with self.assertRaises(NotImplementedError):
-                    bring_window_to_front(42)
-        backend.assert_not_called()
-
-    @patch("sys.platform", "linux")
     @patch("oz_input._backend")
     def test_invalid_pid_fails_before_dispatch(self, backend):
         for pid in (True, 1.2, "42", None, 0, -1, 2**31):
