@@ -4,7 +4,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from oz_input import click_at, type_sequence
+from oz_input import bring_window_to_front, click_at, type_sequence
 
 
 @patch("sys.platform", "linux")
@@ -52,6 +52,8 @@ class SwayTests(unittest.TestCase):
         del os.environ["SWAYSOCK"]
         with self.assertRaisesRegex(RuntimeError, "SWAYSOCK"):
             click_at(10, 10)
+        with self.assertRaisesRegex(RuntimeError, "SWAYSOCK"):
+            bring_window_to_front(42)
         self.run.assert_not_called()
 
     def test_missing_wayland_display(self):

@@ -1,10 +1,11 @@
-"""Run explicitly on Sway. This test moves the real pointer and types text."""
+"""Run explicitly on Sway. This test switches workspaces, moves the pointer and types."""
 
 import os
+import subprocess
 import time
 import unittest
 
-from oz_input import click_at, move_to, type_sequence, window_for_pid
+from oz_input import bring_window_to_front, click_at, move_to, type_sequence, window_for_pid
 
 
 @unittest.skipUnless(__name__ == "__main__", "Run this live desktop test explicitly")
@@ -46,6 +47,13 @@ class LiveSwayTests(unittest.TestCase):
         button.grab_focus()
         wait_for(button.has_focus, "Test window did not get focus")
 
+        # Sway can still be removing the title bar when GTK first reports focus.
+        clock = app.get_frame_clock()
+        first_frame = clock.get_frame_counter()
+        clock.begin_updating()
+        wait_for(lambda: clock.get_frame_counter() >= first_frame + 2, "Window did not redraw")
+        clock.end_updating()
+
         target = window_for_pid(os.getpid())
         bounds = target.bounds
         self.assertEqual(tuple(app.get_size()), (bounds.width, bounds.height))
@@ -68,8 +76,14 @@ class LiveSwayTests(unittest.TestCase):
         self.assertFalse(field.has_focus())
         click_at(*center(field), window=target)
         wait_for(field.has_focus, "Click did not focus the text field")
+
+        subprocess.run(["swaymsg", "-q", f"workspace oz-input-test-{target.pid}"], check=True)
+        wait_for(lambda: not field.has_focus(), "Test window did not lose focus")
+        refocused = bring_window_to_front(target.pid)
+        self.assertEqual(refocused.id, target.id)
+        wait_for(field.has_focus, "Text field did not regain focus")
         text = "Hello, café 🦉"
-        type_sequence(text, window=target)
+        type_sequence(text, window=refocused)
         wait_for(lambda: len(field.get_text()) >= len(text), "Typing did not finish")
         self.assertEqual(field.get_text(), text)
         self.assertEqual(clicks, [button])

@@ -20,8 +20,12 @@ def _run(tool: str, *args: str, data: Optional[bytes] = None) -> bytes:
     return result.stdout
 
 
+def _tree() -> dict:
+    return json.loads(_run("swaymsg", "-r", "-t", "get_tree"))
+
+
 def _views(node: dict, floating: bool = False):
-    if node.get("pid") and node.get("visible"):
+    if node.get("pid"):
         yield node, floating
     for child in node.get("nodes", []):
         yield from _views(child, floating)
@@ -30,7 +34,7 @@ def _views(node: dict, floating: bool = False):
 
 
 def window_for_pid(pid: int) -> Window:
-    views = list(_views(json.loads(_run("swaymsg", "-r", "-t", "get_tree"))))
+    views = [(node, floating) for node, floating in _views(_tree()) if node.get("visible")]
     target = unique([node for node, _ in views if node["pid"] == pid])
     outer, inner = target["rect"], target["window_rect"]
     bounds = Rect(outer["x"] + inner["x"], outer["y"] + inner["y"],
@@ -42,8 +46,25 @@ def window_for_pid(pid: int) -> Window:
     return Window(pid, target["id"], bounds, target["focused"], covers)
 
 
+def _focus_container(con_id: int) -> None:
+    _run("swaymsg", f"[con_id={con_id:d}] focus")
+
+
 def focus_window(window: Window) -> None:
-    _run("swaymsg", f"[con_id={window.id:d}] focus")
+    _focus_container(window.id)
+
+
+def bring_window_to_front(pid: int) -> Window:
+    matches = [node["id"] for node, _ in _views(_tree()) if node["pid"] == pid]
+    if len(matches) != 1:
+        raise RuntimeError(f"Expected one Sway window for PID {pid}, found {len(matches)}")
+
+    # Sway switches workspaces and raises floating windows when focusing by ID.
+    _focus_container(matches[0])
+    current = window_for_pid(pid)
+    if current.id != matches[0] or not current.focused:
+        raise RuntimeError("Sway did not focus the requested window")
+    return current
 
 
 def click_at(x: int, y: int) -> None:

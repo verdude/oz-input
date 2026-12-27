@@ -36,6 +36,28 @@ Apps that read physical key codes may ignore Unicode text.
 Both functions return `None`. When a click opens a window, wait for the
 target field to gain focus before typing.
 
+### Bring a window to the front on Linux with Sway
+
+Pass the PID of the process that owns the window. You can find it in the
+`pid` field of `swaymsg -t get_tree`.
+
+```python
+from oz_input import bring_window_to_front
+
+window = bring_window_to_front(pid)
+```
+
+`bring_window_to_front(pid)` searches all workspaces, including hidden tabs
+and the scratchpad. Sway focuses the matching container, switching to its
+workspace when needed and raising it if it floats. Other floating windows
+can still cover a tiled window.
+
+The function returns a fresh `Window` after verifying that the same container
+is visible and focused. You can pass it as `window=` to guard subsequent input.
+Zero or multiple matches raise `RuntimeError` before focus changes. Failure
+to verify focus also raises `RuntimeError`. On other operating systems,
+including macOS, this function raises `NotImplementedError`.
+
 ## Platform setup
 
 ### macOS
@@ -49,7 +71,8 @@ Core Graphics points, with (0, 0) at the top left of the main display.
 ### Linux with Sway
 
 Run Python inside the Sway session so it inherits `SWAYSOCK` and
-`WAYLAND_DISPLAY`. The library uses `swaymsg` for clicks and `wtype` for typing.
+`WAYLAND_DISPLAY`. The library uses `swaymsg` for window and pointer control
+and `wtype` for typing.
 Install the tools through your system package manager. For example, on Debian
 or Ubuntu run `sudo apt install sway wtype`. Use a UTF-8 locale for Unicode.
 
@@ -75,13 +98,13 @@ python -m unittest discover -s tests -v
 
 The unit tests inspect Core Graphics events on macOS and simulate Sway commands.
 They intercept input before it reaches your desktop. Linux CI also exercises
-both functions in a separate headless Sway session.
+clicks and typing in a separate headless Sway session.
 
 To check delivery on a running Sway desktop, use a Python interpreter with
-PyGObject and GTK 3 available. This optional test **moves your pointer and
-types into a temporary window**. Leave the mouse and keyboard idle until it
-closes. The test checks pointer hover, one button activation, field focus
-and the exact Unicode text.
+PyGObject and GTK 3 available. This optional test **switches workspaces,
+moves your pointer and types into a temporary window**. Leave the mouse and
+keyboard idle until it closes. The test checks focus across workspaces,
+pointer hover, one button activation, field focus and the exact Unicode text.
 
 ```sh
 PYTHONPATH=src /usr/bin/python3 tests/sway_live.py -v
@@ -89,8 +112,8 @@ PYTHONPATH=src /usr/bin/python3 tests/sway_live.py -v
 
 ## Guarding input with a window
 
-Use a local process ID that you trust. This API requires exactly one visible
-normal window for that process. The native ID and bounds are snapshots.
+Use a local process ID that you trust. `window_for_pid(pid)` requires exactly
+one visible normal window for that process. The native ID and bounds are snapshots.
 The optional `window=` argument rechecks identity, geometry and focus just
 before each call. Pointer operations also reject known obstructions and
 out-of-window coordinates.

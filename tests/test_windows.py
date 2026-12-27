@@ -2,9 +2,12 @@ import json
 import os
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
-from oz_input import Rect, Window, click_at, focus_window, move_to, type_sequence, window_for_pid
+from oz_input import (
+    Rect, Window, bring_window_to_front, click_at, focus_window, move_to, type_sequence,
+    window_for_pid,
+)
 
 
 class GuardTests(unittest.TestCase):
@@ -60,6 +63,35 @@ class SwayWindowTests(unittest.TestCase):
         self.tree["floating_nodes"][0]["pid"] = 42
         with self.assertRaisesRegex(RuntimeError, "one visible"):
             window_for_pid(42)
+
+    def test_bring_hidden_floating_window_to_front(self):
+        hidden = dict(self.view, visible=False, focused=False)
+        before = dict(nodes=[dict(nodes=[dict(self.view, pid=43, id=8)]),
+                             dict(floating_nodes=[dict(nodes=[hidden])])])
+        self.run.side_effect = [json.dumps(before).encode(), b"", json.dumps(self.tree).encode()]
+        win = bring_window_to_front(42)
+        self.assertEqual(win, Window(42, 7, Rect(-798, 5, 796, 573), True))
+        query = call("swaymsg", "-r", "-t", "get_tree")
+        self.assertEqual(self.run.call_args_list, [
+            query, call("swaymsg", "[con_id=7] focus"), query,
+        ])
+
+    def test_bring_requires_one_match_across_all_workspaces(self):
+        self.tree["floating_nodes"] = [dict(self.view, id=8, visible=False, focused=False)]
+        # Hidden windows still don't affect visible lookup or pointer guards.
+        window_for_pid(42).check(-780, 20)
+        for pid in (42, 99):
+            self.run.reset_mock()
+            with self.subTest(pid=pid), self.assertRaisesRegex(RuntimeError, "one Sway window"):
+                bring_window_to_front(pid)
+            self.run.assert_called_once_with("swaymsg", "-r", "-t", "get_tree")
+
+    def test_bring_verifies_focus_and_identity(self):
+        before = json.dumps(dict(nodes=[dict(self.view, focused=False)])).encode()
+        for after in (dict(self.view, focused=False), dict(self.view, id=8)):
+            self.run.side_effect = [before, b"", json.dumps(dict(nodes=[after])).encode()]
+            with self.subTest(after=after), self.assertRaisesRegex(RuntimeError, "did not focus"):
+                bring_window_to_front(42)
 
 
 @unittest.skipUnless(sys.platform == "darwin", "requires Core Graphics")

@@ -7,7 +7,10 @@ from typing import Optional
 
 from ._window import Rect, Window
 
-__all__ = ["Rect", "Window", "window_for_pid", "focus_window", "move_to", "click_at", "type_sequence"]
+__all__ = [
+    "Rect", "Window", "window_for_pid", "focus_window", "bring_window_to_front",
+    "move_to", "click_at", "type_sequence",
+]
 
 
 def _backend() -> ModuleType:
@@ -24,10 +27,14 @@ def _backend() -> ModuleType:
     raise NotImplementedError("oz-input requires macOS or Linux with Sway")
 
 
-def window_for_pid(pid: int) -> Window:
-    """Resolve exactly one visible native window. IDs only last for its lifetime."""
+def _check_pid(pid: int) -> None:
     if type(pid) is not int or not 0 < pid < 2**31:
         raise ValueError("Expected a positive process ID")
+
+
+def window_for_pid(pid: int) -> Window:
+    """Resolve exactly one visible native window. IDs only last for its lifetime."""
+    _check_pid(pid)
     return _backend().window_for_pid(pid)
 
 
@@ -43,6 +50,14 @@ def focus_window(window: Window) -> None:
     current = _refresh(window)
     if not current.focused:
         _backend().focus_window(current)
+
+
+def bring_window_to_front(pid: int) -> Window:
+    """Focus a process's sole Sway window across workspaces and return a fresh snapshot."""
+    if sys.platform != "linux":
+        raise NotImplementedError("bring_window_to_front requires Linux with Sway")
+    _check_pid(pid)
+    return _backend().bring_window_to_front(pid)
 
 
 def move_to(x: int, y: int, *, window: Optional[Window] = None) -> None:
